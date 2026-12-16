@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>PNR Status by SK</title>
+<title>PNR Status</title>
 <link href="https://fonts.googleapis.com/css2?family=Exo+2:ital,wght@0,500;1,800&family=Mukta:wght@400;600&display=swap" rel="stylesheet">
 <style>
 :root{--navy:#0b2545;--blue:#1356a8;--saffron:#ff6a13;--mist:#eef3f9}
@@ -27,6 +27,8 @@ main{max-width:1000px;margin:auto;padding:32px 20px}
 .pax{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;padding:14px 24px;border-top:1px solid #d5dfeb}
 .tag{font-weight:600;padding:2px 14px;border-radius:20px;background:#ffd9d6}
 .CNF{background:#c9f2d5}.RAC{background:#ffe6b3}
+#t{max-width:none}#t input,#t select{font:600 1rem Mukta,sans-serif;letter-spacing:0;min-width:160px;padding:12px;border:1px solid #b8c7da;border-radius:8px;background:#fff;color:var(--navy)}
+#tout{overflow-x:auto;background:#fff;border-radius:12px}table{border-collapse:collapse;width:100%}th,td{border:1px solid #d5dfeb;padding:6px 10px;text-align:left;vertical-align:top}
 .gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px}
 figure{margin:0;background:#fff;border-radius:12px;overflow:hidden}
 figure img{width:100%;height:200px;object-fit:cover;display:block}
@@ -36,7 +38,7 @@ footer{background:var(--navy);color:#fff;text-align:center;padding:24px}
 </head>
 <body>
 <header id="hero">
-  <h1>PNR Status by SK</h1>
+  <h1>PNR Status</h1>
   <form id="f">
     <input id="pnr" inputmode="numeric" maxlength="10" placeholder="10-digit PNR" aria-label="PNR number" required>
     <button id="go">Check status</button>
@@ -46,10 +48,20 @@ footer{background:var(--navy);color:#fff;text-align:center;padding:24px}
 <main>
   <p id="msg" role="status"></p>
   <div id="out"></div>
-  <h2>Trains and coaches</h2>
+  <h2>Train enquiry</h2>
+  <form id="t">
+    <select id="type" aria-label="Lookup type"><option value="between">Trains between stations</option><option value="schedule">Train schedule</option><option value="coach">Coach position</option><option value="info">Train information</option><option value="live">Live running status</option></select>
+    <input name="train" placeholder="Train number" inputmode="numeric" maxlength="5">
+    <input name="from" placeholder="From code (VPT)" maxlength="5">
+    <input name="to" placeholder="To code (SBC)" maxlength="5">
+    <input name="date" type="date" aria-label="Journey date">
+    <button>Search</button>
+  </form>
+  <p id="tmsg" role="status"></p><div id="tout"></div>
+  <h2>Trains of Tamil Nadu</h2>
   <div class="gallery" id="gallery"></div>
 </main>
-<footer>PNR Status by SK is an independent site, not affiliated with Indian Railways or IRCTC.</footer>
+<footer>PNR Status is an independent site, not affiliated with Indian Railways or IRCTC.</footer>
 <script>
 const $ = id => document.getElementById(id);
 const esc = v => String(v ?? '-').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -77,13 +89,39 @@ function show(d) {
   <div class="route"><span class="big">${esc(d.boardingPoint || d.sourceStation)}</span><i></i><span class="big">${esc(d.reservationUpto || d.destinationStation)}</span></div>
   <div class="facts"><span>Class: <b>${esc(d.journeyClass)}</b></span><span>Quota: <b>${esc(d.quota)}</b></span><span>Chart: <b>${esc(d.chartStatus)}</b></span></div>${pax}</article>`;
 }
+const NEEDS = {between:['from','to','date'], schedule:['train'], coach:['train'], info:['train'], live:['train','date']};
+const fields = () => [...$('t').querySelectorAll('input')].forEach(i => i.hidden = !NEEDS[$('type').value].includes(i.name));
+$('type').onchange = () => { fields(); $('tout').innerHTML = ''; $('tmsg').textContent = ''; };
+fields();
+function view(v) {
+  if (v === null || typeof v !== 'object') return esc(v);
+  if (Array.isArray(v)) {
+    if (!v.length) return 'None found';
+    if (!v[0] || typeof v[0] !== 'object') return v.map(esc).join(', ');
+    const keys = Object.keys(v[0]);
+    return `<table><tr>${keys.map(k => `<th>${esc(k)}</th>`).join('')}</tr>${v.map(r => `<tr>${keys.map(k => `<td>${view(r?.[k])}</td>`).join('')}</tr>`).join('')}</table>`;
+  }
+  return `<table>${Object.entries(v).map(([k, x]) => `<tr><th>${esc(k)}</th><td>${view(x)}</td></tr>`).join('')}</table>`;
+}
+$('t').onsubmit = async e => {
+  e.preventDefault();
+  const body = {type: $('type').value};
+  for (const k of NEEDS[body.type]) body[k] = $('t').elements[k].value.trim().toUpperCase();
+  $('tmsg').textContent = 'Searching…'; $('tout').innerHTML = '';
+  try {
+    const r = await fetch('/api/lookup', {method:'POST', body:JSON.stringify(body)});
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error);
+    $('tout').innerHTML = view(d); $('tmsg').textContent = '';
+  } catch (err) { $('tmsg').textContent = err.message; }
+};
 // Real photos from Wikimedia Commons, with credit
 async function photos() {
-  const queries = ['Vande Bharat Express train', 'Vande Bharat coach interior', 'Indian Railways LHB coach', 'WAP-7 locomotive'];
+  const queries = ['Vaigai Express Tamil Nadu', 'Chennai Egmore railway station train', 'Madurai Junction train', 'Coimbatore Junction train', 'Vande Bharat Chennai Coimbatore', 'Nilgiri Mountain Railway train'];
   let first = true;
   for (const q of queries) {
     try {
-      const u = 'https://commons.wikimedia.org/w/api.php?origin=*&action=query&format=json&generator=search&gsrnamespace=6&gsrlimit=3&prop=imageinfo&iiprop=url|extmetadata&iiurlwidth=1600&gsrsearch=' + encodeURIComponent(q + ' filetype:bitmap');
+      const u = 'https://commons.wikimedia.org/w/api.php?origin=*&action=query&format=json&generator=search&gsrnamespace=6&gsrlimit=2&prop=imageinfo&iiprop=url|extmetadata&iiurlwidth=1600&gsrsearch=' + encodeURIComponent(q + ' filetype:bitmap');
       const d = await (await fetch(u)).json();
       for (const p of Object.values(d.query?.pages || {})) {
         const i = p.imageinfo[0], m = i.extmetadata || {};

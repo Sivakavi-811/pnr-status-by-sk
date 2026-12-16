@@ -1,1 +1,1 @@
-{"name":"pnr-status-by-sk","version":"1.0.0","scripts":{"start":"node server.js"},"engines":{"node":">=20.6"}}
+{"name":"pnr-status","version":"1.0.0","scripts":{"start":"node server.js"},"engines":{"node":">=20.6"}}
