@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PNR Status by SK</title>
+<link href="https://fonts.googleapis.com/css2?family=Exo+2:ital,wght@0,500;1,800&family=Mukta:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{--navy:#0b2545;--blue:#1356a8;--saffron:#ff6a13;--mist:#eef3f9}
+*{box-sizing:border-box}
+body{margin:0;background:var(--mist);color:var(--navy);font:17px/1.6 Mukta,sans-serif}
+h1,h2,h3,.big{font-family:'Exo 2',sans-serif}
+header{min-height:78vh;display:flex;flex-direction:column;justify-content:flex-end;padding:24px 5vw 40px;background:linear-gradient(transparent 25%,#0b2545ee),var(--blue) center/cover;color:#fff;transition:background-image .8s}
+h1{font:italic 800 clamp(2.4rem,7vw,5rem)/1 'Exo 2',sans-serif;margin:0 0 18px}
+form{display:flex;flex-wrap:wrap;gap:10px;max-width:640px}
+input{flex:1;min-width:220px;font:600 1.5rem 'Exo 2',sans-serif;letter-spacing:.15em;padding:14px 18px;border:0;border-radius:8px}
+button{font:600 1.1rem Mukta,sans-serif;padding:14px 26px;border:0;border-radius:8px 28px 28px 8px;background:var(--saffron);color:var(--navy);cursor:pointer}
+button:disabled{opacity:.6}
+:focus-visible{outline:3px solid var(--saffron);outline-offset:2px}
+.stripe{height:14px;background:linear-gradient(var(--saffron) 50%,#fff 50%,#fff 72%,var(--blue) 72%)}
+main{max-width:1000px;margin:auto;padding:32px 20px}
+#msg{font-weight:600;min-height:1.6em}
+.ticket{background:#fff;border-radius:14px;overflow:hidden;box-shadow:0 14px 34px #0b254522}
+.top{background:var(--navy);color:#fff;padding:20px 24px}
+.route{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:20px 24px}
+.route .big{font-size:2.2rem}.route i{flex:1;border-top:4px dashed var(--blue)}
+.facts{display:flex;flex-wrap:wrap;gap:12px 32px;padding:0 24px 20px}
+.pax{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;padding:14px 24px;border-top:1px solid #d5dfeb}
+.tag{font-weight:600;padding:2px 14px;border-radius:20px;background:#ffd9d6}
+.CNF{background:#c9f2d5}.RAC{background:#ffe6b3}
+.gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px}
+figure{margin:0;background:#fff;border-radius:12px;overflow:hidden}
+figure img{width:100%;height:200px;object-fit:cover;display:block}
+figcaption{padding:8px 12px;font-size:.8rem}a{color:var(--blue)}
+footer{background:var(--navy);color:#fff;text-align:center;padding:24px}
+</style>
+</head>
+<body>
+<header id="hero">
+  <h1>PNR Status by SK</h1>
+  <form id="f">
+    <input id="pnr" inputmode="numeric" maxlength="10" placeholder="10-digit PNR" aria-label="PNR number" required>
+    <button id="go">Check status</button>
+  </form>
+</header>
+<div class="stripe"></div>
+<main>
+  <p id="msg" role="status"></p>
+  <div id="out"></div>
+  <h2>Trains and coaches</h2>
+  <div class="gallery" id="gallery"></div>
+</main>
+<footer>PNR Status by SK is an independent site, not affiliated with Indian Railways or IRCTC.</footer>
+<script>
+const $ = id => document.getElementById(id);
+const esc = v => String(v ?? '-').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+$('pnr').oninput = e => e.target.value = e.target.value.replace(/\D/g, '');
+$('f').onsubmit = async e => {
+  e.preventDefault();
+  $('out').innerHTML = ''; $('go').disabled = true; $('msg').textContent = 'Checking your PNR…';
+  try {
+    const r = await fetch('/api/pnr', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({pnr:$('pnr').value})});
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error);
+    show(d); $('msg').textContent = 'Checked at ' + new Date().toLocaleTimeString('en-IN');
+  } catch (err) { $('msg').textContent = err.message; }
+  $('go').disabled = false;
+  $('msg').scrollIntoView({behavior:'smooth'});
+};
+function show(d) {
+  const pax = (d.passengerList || []).map(p => {
+    const s = String(p.currentStatus || '');
+    const kind = /CNF|CONF/i.test(s) ? 'CNF' : /RAC/i.test(s) ? 'RAC' : '';
+    const seat = [p.currentCoachId || p.bookingCoachId, p.currentBerthNo || p.bookingBerthNo, p.currentBerthCode || p.bookingBerthCode].filter(Boolean).join(' / ');
+    return `<div class="pax"><b>Passenger ${esc(p.passengerSerialNumber)}</b><span>Booked: ${esc(p.bookingStatus)}</span><span>Coach / berth: ${esc(seat || '-')}</span><span class="tag ${kind}">${esc(p.currentStatusDetails || s)}</span></div>`;
+  }).join('');
+  $('out').innerHTML = `<article class="ticket"><div class="top"><h3>${esc(d.trainNumber)} ${esc(d.trainName)}</h3>${esc(d.dateOfJourney)}</div>
+  <div class="route"><span class="big">${esc(d.boardingPoint || d.sourceStation)}</span><i></i><span class="big">${esc(d.reservationUpto || d.destinationStation)}</span></div>
+  <div class="facts"><span>Class: <b>${esc(d.journeyClass)}</b></span><span>Quota: <b>${esc(d.quota)}</b></span><span>Chart: <b>${esc(d.chartStatus)}</b></span></div>${pax}</article>`;
+}
+// Real photos from Wikimedia Commons, with credit
+async function photos() {
+  const queries = ['Vande Bharat Express train', 'Vande Bharat coach interior', 'Indian Railways LHB coach', 'WAP-7 locomotive'];
+  let first = true;
+  for (const q of queries) {
+    try {
+      const u = 'https://commons.wikimedia.org/w/api.php?origin=*&action=query&format=json&generator=search&gsrnamespace=6&gsrlimit=3&prop=imageinfo&iiprop=url|extmetadata&iiurlwidth=1600&gsrsearch=' + encodeURIComponent(q + ' filetype:bitmap');
+      const d = await (await fetch(u)).json();
+      for (const p of Object.values(d.query?.pages || {})) {
+        const i = p.imageinfo[0], m = i.extmetadata || {};
+        const author = (m.Artist?.value || 'Unknown').replace(/<[^>]*>/g, '').trim();
+        if (first) { $('hero').style.backgroundImage = `linear-gradient(transparent 25%,#0b2545ee),url("${i.thumburl}")`; first = false; }
+        $('gallery').insertAdjacentHTML('beforeend', `<figure><img loading="lazy" src="${esc(i.thumburl)}" alt="${esc(q)}"><figcaption>Photo: ${author} (${esc(m.LicenseShortName?.value)}), <a href="${esc(i.descriptionurl)}" target="_blank" rel="noopener">source</a></figcaption></figure>`);
+      }
+    } catch {}
+  }
+}
+photos();
+</script>
+</body>
+</html>
